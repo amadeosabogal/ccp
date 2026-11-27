@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const { poolPromise, sql } = require('../config/db');
 const authMiddleware = require('../middleware/authMiddleware');
+const requireRole = require('../middleware/requireRole');
 
 // Obtener historial de servicios (Bautizos y Santas Cenas) con datos relacionados
 // Esto requiere auth porque es el portal administrativo
@@ -69,7 +70,7 @@ router.post('/', async (req, res) => {
 });
 
 // Eliminar un servicio (Requiere auth)
-router.delete('/:id', authMiddleware, async (req, res) => {
+router.delete('/:id', authMiddleware, requireRole('servicios'), async (req, res) => {
   try {
     const { id } = req.params;
     const pool = await poolPromise;
@@ -83,7 +84,7 @@ router.delete('/:id', authMiddleware, async (req, res) => {
 });
 
 // Actualizar un servicio (Requiere auth)
-router.put('/:id', authMiddleware, async (req, res) => {
+router.put('/:id', authMiddleware, requireRole('servicios'), async (req, res) => {
   try {
     const { id } = req.params;
     const { fecha, hombres, mujeres, anciano_id, sala_id } = req.body;

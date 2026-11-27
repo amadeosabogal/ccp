@@ -4,6 +4,7 @@ const { poolPromise, sql } = require('../config/db');
 const jwt = require('jsonwebtoken');
 const rateLimit = require('express-rate-limit');
 const authMiddleware = require('../middleware/authMiddleware');
+const { verificarPassword } = require('../utils/passwords');
 
 const loginLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutos
@@ -16,7 +17,7 @@ router.post('/login', loginLimiter, async (req, res) => {
   try {
     const { usuario, password, modulo } = req.body;
 
-    if (!usuario || !password) {
+    if (!usuario || !password || typeof password !== 'string') {
       return res.status(400).json({ error: 'Usuario y contraseña son requeridos' });
     }
 
@@ -43,7 +44,7 @@ router.post('/login', loginLimiter, async (req, res) => {
     }
 
     // Verificar contraseña
-    if (user.password !== password) {
+    if (!(await verificarPassword(password, user.password))) {
       return res.status(401).json({ error: 'Credenciales inválidas' });
     }
 

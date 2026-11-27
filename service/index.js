@@ -7,6 +7,10 @@ const cookieParser = require('cookie-parser');
 const app = express();
 const PORT = process.env.PORT || 5000;
 
+// nginx corre en el mismo servidor: se confia en su cabecera X-Forwarded-For solo cuando
+// la conexion llega desde la propia maquina, para que el limite de accesos cuente por visitante.
+app.set('trust proxy', 'loopback');
+
 // Middleware de Seguridad
 app.use(helmet());
 app.use(cors({

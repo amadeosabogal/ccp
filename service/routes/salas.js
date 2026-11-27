@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const { poolPromise, sql } = require('../config/db');
 const authMiddleware = require('../middleware/authMiddleware');
+const requireRole = require('../middleware/requireRole');
 
 // Obtener todas las salas (Público, no requiere auth para el mapa)
 router.get('/', async (req, res) => {
@@ -15,7 +16,7 @@ router.get('/', async (req, res) => {
 });
 
 // Crear una sala (Requiere auth)
-router.post('/', authMiddleware, async (req, res) => {
+router.post('/', authMiddleware, requireRole('relatorios'), async (req, res) => {
   try {
     const { nombre, ubicacion, lat, lng, leyendaId } = req.body;
     const pool = await poolPromise;
@@ -36,7 +37,7 @@ router.post('/', authMiddleware, async (req, res) => {
 });
 
 // Actualizar sala (Requiere auth)
-router.put('/:id', authMiddleware, async (req, res) => {
+router.put('/:id', authMiddleware, requireRole('relatorios'), async (req, res) => {
   try {
     const { id } = req.params;
     const { nombre, ubicacion, lat, lng, leyendaId } = req.body;
@@ -64,7 +65,7 @@ router.put('/:id', authMiddleware, async (req, res) => {
 });
 
 // Eliminar sala (Requiere auth)
-router.delete('/:id', authMiddleware, async (req, res) => {
+router.delete('/:id', authMiddleware, requireRole('servicios', 'relatorios'), async (req, res) => {
   try {
     const { id } = req.params;
     const pool = await poolPromise;

@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const { poolPromise, sql } = require('../config/db');
 const authMiddleware = require('../middleware/authMiddleware');
+const requireRole = require('../middleware/requireRole');
 
 // Obtener ancianos
 router.get('/', async (req, res) => {
@@ -15,7 +16,7 @@ router.get('/', async (req, res) => {
 });
 
 // Crear anciano
-router.post('/', authMiddleware, async (req, res) => {
+router.post('/', authMiddleware, requireRole('servicios'), async (req, res) => {
   try {
     const { nombre, apellidos } = req.body;
     const pool = await poolPromise;
@@ -33,7 +34,7 @@ router.post('/', authMiddleware, async (req, res) => {
 });
 
 // Editar anciano
-router.put('/:id', authMiddleware, async (req, res) => {
+router.put('/:id', authMiddleware, requireRole('servicios'), async (req, res) => {
   try {
     const { id } = req.params;
     const { nombre, apellidos } = req.body;
@@ -54,7 +55,7 @@ router.put('/:id', authMiddleware, async (req, res) => {
 });
 
 // Eliminar anciano
-router.delete('/:id', authMiddleware, async (req, res) => {
+router.delete('/:id', authMiddleware, requireRole('servicios'), async (req, res) => {
   try {
     const { id } = req.params;
     const pool = await poolPromise;

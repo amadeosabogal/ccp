@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const { poolPromise, sql } = require('../config/db');
 const authMiddleware = require('../middleware/authMiddleware');
+const { demasiadoLarga, hashPassword } = require('../utils/passwords');
 
 // Middleware que verifica que el rol sea 'super'
 const superOnly = (req, res, next) => {
@@ -33,6 +34,10 @@ router.post('/', authMiddleware, superOnly, async (req, res) => {
       return res.status(400).json({ error: 'Todos los campos son requeridos' });
     }
 
+    if (typeof password !== 'string' || demasiadoLarga(password)) {
+      return res.status(400).json({ error: 'La contraseña no es válida o es demasiado larga (máximo 72 bytes)' });
+    }
+
     // Solo se pueden asignar módulos servicios o relatorios (no super)
     const modulosValidos = ['servicios', 'relatorios'];
     const invalidos = modulos.filter((m) => !modulosValidos.includes(m));
@@ -56,7 +61,7 @@ router.post('/', authMiddleware, superOnly, async (req, res) => {
     await pool.request()
       .input('nombre', sql.VarChar, nombre)
       .input('usuario', sql.VarChar, usuario)
-      .input('password', sql.VarChar, password)
+      .input('password', sql.VarChar, await hashPassword(password))
       .input('rol', sql.VarChar, rol)
       .query('INSERT INTO Usuarios (nombre, usuario, password, rol) VALUES (@nombre, @usuario, @password, @rol)');
 
@@ -101,8 +106,12 @@ router.put('/:id/password', authMiddleware, superOnly, async (req, res) => {
     const { id } = req.params;
     const { password } = req.body;
 
-    if (!password || password.length < 6) {
+    if (typeof password !== 'string' || password.length < 6) {
       return res.status(400).json({ error: 'La nueva contraseña debe tener al menos 6 caracteres' });
+    }
+
+    if (demasiadoLarga(password)) {
+      return res.status(400).json({ error: 'La contraseña es demasiado larga (máximo 72 bytes)' });
     }
 
     const pool = await poolPromise;
@@ -122,7 +131,7 @@ router.put('/:id/password', authMiddleware, superOnly, async (req, res) => {
 
     await pool.request()
       .input('id', sql.Int, id)
-      .input('password', sql.VarChar, password)
+      .input('password', sql.VarChar, await hashPassword(password))
       .query('UPDATE Usuarios SET password = @password WHERE id = @id');
 
     res.json({ message: 'Contraseña actualizada exitosamente' });

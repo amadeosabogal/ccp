@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const { poolPromise, sql } = require('../config/db');
 const authMiddleware = require('../middleware/authMiddleware');
+const requireRole = require('../middleware/requireRole');
 
 // Obtener todas las leyendas
 router.get('/', async (req, res) => {
@@ -15,7 +16,7 @@ router.get('/', async (req, res) => {
 });
 
 // Crear una nueva leyenda (Requiere auth)
-router.post('/', authMiddleware, async (req, res) => {
+router.post('/', authMiddleware, requireRole('relatorios'), async (req, res) => {
   try {
     const { id, name, color } = req.body;
     const pool = await poolPromise;
@@ -34,7 +35,7 @@ router.post('/', authMiddleware, async (req, res) => {
 });
 
 // Actualizar una leyenda (Requiere auth)
-router.put('/:id', authMiddleware, async (req, res) => {
+router.put('/:id', authMiddleware, requireRole('relatorios'), async (req, res) => {
   try {
     const { id } = req.params;
     const { name, color } = req.body;
@@ -55,7 +56,7 @@ router.put('/:id', authMiddleware, async (req, res) => {
 });
 
 // Eliminar leyenda (Requiere auth)
-router.delete('/:id', authMiddleware, async (req, res) => {
+router.delete('/:id', authMiddleware, requireRole('relatorios'), async (req, res) => {
   try {
     const { id } = req.params;
     const pool = await poolPromise;

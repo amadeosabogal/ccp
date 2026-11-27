@@ -763,7 +763,8 @@ function MapMarkerAndSearch({ isReadOnly, showHermanos }: { isReadOnly: boolean;
 
       {selectedSavedMarker && (() => {
         // Calcular totales para esta sala
-        const serviciosSala = servicios.filter(s => s.sala_oracion.toUpperCase() === selectedSavedMarker.nombre.toUpperCase());
+        // Un servicio puede no tener sala asignada (sala_oracion llega null): se ignora.
+        const serviciosSala = servicios.filter(s => s.sala_oracion?.toUpperCase() === selectedSavedMarker.nombre.toUpperCase());
         
         let bautizosHombres = 0;
         let bautizosMujeres = 0;
