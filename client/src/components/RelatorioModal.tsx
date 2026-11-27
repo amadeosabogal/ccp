@@ -42,7 +42,7 @@ export default function RelatorioModal({ isOpen, onClose, htmlContent, isLoading
     >
       <div 
         ref={modalRef}
-        className="bg-white rounded-lg shadow-2xl w-full max-w-2xl max-h-[92vh] sm:max-h-[90vh] overflow-hidden flex flex-col"
+        className="bg-white rounded-lg shadow-2xl w-full max-w-2xl max-h-[92dvh] sm:max-h-[90dvh] overflow-hidden flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Modal Header */}

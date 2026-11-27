@@ -564,7 +564,7 @@ export default function LeyendasMapa() {
       {/* Modal CRUD Congregacion */}
       {isModalOpen && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black bg-opacity-50 p-4 sm:p-6">
-          <div className="bg-white p-5 sm:p-6 rounded-lg shadow-xl w-full max-w-2xl max-h-[90vh] overflow-y-auto flex flex-col">
+          <div className="bg-white p-5 sm:p-6 rounded-lg shadow-xl w-full max-w-2xl max-h-[90dvh] overflow-y-auto flex flex-col">
             <h2 className="text-xl font-bold text-gray-800 mb-4 shrink-0">
               {currentCongregacion?.id ? 'Editar Punto de Referencia' : 'Nuevo Punto de Referencia'}
             </h2>

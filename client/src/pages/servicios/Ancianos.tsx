@@ -125,7 +125,7 @@ export default function Ancianos() {
 
       {isModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
-          <div className="bg-white border border-gray-200 shadow-xl w-full max-w-md">
+          <div className="bg-white border border-gray-200 shadow-xl w-full max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto">
             <div className="flex justify-between items-center p-4 border-b border-gray-200">
               <h3 className="text-lg font-bold text-gray-900 uppercase tracking-wider">
                 {editingId ? 'Editar Anciano' : 'Registrar Anciano'}

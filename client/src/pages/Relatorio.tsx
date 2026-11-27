@@ -1,13 +1,22 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useLanguage } from '../context/LanguageContext';
 import { 
-  initCCBSession, getPaises, getEstados, getCidades, 
+  getPaises, getEstados, getCidades, 
   searchByName, searchByService, getLocalidadeDetalhe 
 } from '../services/ccbApi';
 import type { CCBDropdownItem, SearchServiceParams } from '../types/ccb';
 import RelatorioResults from '../components/RelatorioResults';
 import RelatorioModal from '../components/RelatorioModal';
 import { RefreshCw, Search } from 'lucide-react';
+
+type Carga = 'listo' | 'cargando' | 'error';
+
+type Busqueda = {
+  type: 'name' | 'service';
+  query?: string;
+  params?: Omit<SearchServiceParams, 'pagina'>;
+  currentPage: number;
+};
 
 export default function Relatorio() {
   const { t } = useLanguage();
@@ -32,16 +41,19 @@ export default function Relatorio() {
   // Loading & Error States
   const [isLoadingInitial, setIsLoadingInitial] = useState(true);
   const [initialError, setInitialError] = useState<string | null>(null);
+  const [cargaEstados, setCargaEstados] = useState<Carga>('listo');
+  const [cargaCiudades, setCargaCiudades] = useState<Carga>('listo');
+  const [intentoEstados, setIntentoEstados] = useState(0);
+  const [intentoCiudades, setIntentoCiudades] = useState(0);
 
   // Results & UI States
   const [resultsHtml, setResultsHtml] = useState<string>('');
   const [isSearching, setIsSearching] = useState(false);
-  const [lastSearch, setLastSearch] = useState<{
-    type: 'name' | 'service';
-    query?: string;
-    params?: Omit<SearchServiceParams, 'pagina'>;
-    currentPage: number;
-  } | null>(null);
+  const [lastSearch, setLastSearch] = useState<Busqueda | null>(null);
+  const [reintentarBusqueda, setReintentarBusqueda] = useState<(() => void) | null>(null);
+  // Cada petición toma un turno: solo la más reciente puede escribir en pantalla.
+  const turnoBusqueda = useRef(0);
+  const turnoDetalle = useRef(0);
   
   // Modal States
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -63,7 +75,6 @@ export default function Relatorio() {
     setIsLoadingInitial(true);
     setInitialError(null);
     try {
-      await initCCBSession();
       const data = await getPaises();
       setPaises(data.list || []);
     } catch (error) {
@@ -80,44 +91,47 @@ export default function Relatorio() {
 
   // Load States when Country changes
   useEffect(() => {
-    if (!selectedPais) {
-      setEstados([]);
-      setCiudades([]);
-      setSelectedEstado('');
-      setSelectedCiudad('');
-      return;
-    }
-    const loadEstados = async () => {
-      try {
-        const data = await getEstados(selectedPais);
+    // Se limpia de inmediato para no buscar con el estado del país anterior
+    setEstados([]);
+    setSelectedEstado('');
+    setCargaEstados(selectedPais ? 'cargando' : 'listo');
+    if (!selectedPais) return;
+
+    // `vigente` pasa a false si el usuario cambia de país antes de que llegue la respuesta
+    let vigente = true;
+    getEstados(selectedPais)
+      .then((data) => {
+        if (!vigente) return;
         setEstados(data.list || []);
-        setSelectedEstado('');
-        setCiudades([]);
-      } catch (error) {
+        setCargaEstados('listo');
+      })
+      .catch((error) => {
         console.error("Error loading states:", error);
-      }
-    };
-    loadEstados();
-  }, [selectedPais]);
+        if (vigente) setCargaEstados('error');
+      });
+    return () => { vigente = false; };
+  }, [selectedPais, intentoEstados]);
 
   // Load Cities when State changes
   useEffect(() => {
-    if (!selectedEstado) {
-      setCiudades([]);
-      setSelectedCiudad('');
-      return;
-    }
-    const loadCiudades = async () => {
-      try {
-        const data = await getCidades(selectedEstado);
+    setCiudades([]);
+    setSelectedCiudad('');
+    setCargaCiudades(selectedEstado ? 'cargando' : 'listo');
+    if (!selectedEstado) return;
+
+    let vigente = true;
+    getCidades(selectedEstado)
+      .then((data) => {
+        if (!vigente) return;
         setCiudades(data.list || []);
-        setSelectedCiudad('');
-      } catch (error) {
+        setCargaCiudades('listo');
+      })
+      .catch((error) => {
         console.error("Error loading cities:", error);
-      }
-    };
-    loadCiudades();
-  }, [selectedEstado]);
+        if (vigente) setCargaCiudades('error');
+      });
+    return () => { vigente = false; };
+  }, [selectedEstado, intentoCiudades]);
 
   const toggleCheckbox = (value: string, currentList: string[], setList: React.Dispatch<React.SetStateAction<string[]>>) => {
     if (currentList.includes(value)) {
@@ -127,35 +141,41 @@ export default function Relatorio() {
     }
   };
 
-  const handleSearchByName = async (pagina: number = 1) => {
+  const ejecutarBusqueda = async (busqueda: Busqueda, pedir: () => Promise<string>) => {
+    const turno = ++turnoBusqueda.current;
+    setIsSearching(true);
+    setReintentarBusqueda(null);
+    if (busqueda.currentPage === 1) {
+      setResultsHtml('');
+    }
+    try {
+      const html = await pedir();
+      if (turno !== turnoBusqueda.current) return;
+      setResultsHtml(html);
+      setLastSearch(busqueda);
+    } catch (error) {
+      if (turno !== turnoBusqueda.current) return;
+      console.error("Error en la búsqueda:", error);
+      setResultsHtml('');
+      setReintentarBusqueda(() => () => ejecutarBusqueda(busqueda, pedir));
+    } finally {
+      if (turno === turnoBusqueda.current) {
+        setIsSearching(false);
+        scrollToResults();
+      }
+    }
+  };
+
+  const handleSearchByName = (pagina: number = 1) => {
     const query = pagina === 1 ? searchNameQuery.trim() : (lastSearch?.query || searchNameQuery.trim());
     if (!query || query.length < 3) {
       alert("Por favor, escriba al menos 3 caracteres para buscar.");
       return;
     }
-    setIsSearching(true);
-    if (pagina === 1) {
-      setResultsHtml('');
-    }
-    try {
-      const html = await searchByName(query, pagina);
-      setResultsHtml(html);
-      setLastSearch({
-        type: 'name',
-        query,
-        currentPage: pagina
-      });
-      scrollToResults();
-    } catch (error) {
-      console.error("Error searching by name:", error);
-      setResultsHtml('<tr><td class="text-center text-red-500 py-6">Error al realizar la búsqueda. Por favor intente nuevamente.</td></tr>');
-      scrollToResults();
-    } finally {
-      setIsSearching(false);
-    }
+    ejecutarBusqueda({ type: 'name', query, currentPage: pagina }, () => searchByName(query, pagina));
   };
 
-  const handleSearchByService = async (pagina: number = 1) => {
+  const handleSearchByService = (pagina: number = 1) => {
     if (pagina === 1) {
       if (selectedPeriodos.length === 0 || selectedDias.length === 0 || selectedServicios.length === 0) {
         alert("Por favor, seleccione al menos un Período, un Día de la semana y un Tipo de Servicio.");
@@ -163,40 +183,19 @@ export default function Relatorio() {
       }
     }
 
-    setIsSearching(true);
-    if (pagina === 1) {
-      setResultsHtml('');
-    }
-    try {
-      const baseParams = (pagina === 1 || !lastSearch?.params) ? {
-        codigoPais: selectedPais,
-        codigoEstado: selectedEstado,
-        codigoCidade: selectedCiudad,
-        tipoCulto: selectedServicios,
-        diaSemana: selectedDias,
-        periodo: selectedPeriodos,
-      } : lastSearch.params;
+    const baseParams = (pagina === 1 || !lastSearch?.params) ? {
+      codigoPais: selectedPais,
+      codigoEstado: selectedEstado,
+      codigoCidade: selectedCiudad,
+      tipoCulto: selectedServicios,
+      diaSemana: selectedDias,
+      periodo: selectedPeriodos,
+    } : lastSearch.params;
 
-      const params: SearchServiceParams = {
-        ...baseParams,
-        pagina
-      };
-
-      const html = await searchByService(params);
-      setResultsHtml(html);
-      setLastSearch({
-        type: 'service',
-        params: baseParams,
-        currentPage: pagina
-      });
-      scrollToResults();
-    } catch (error) {
-      console.error("Error searching by service:", error);
-      setResultsHtml('<tr><td class="text-center text-red-500 py-6">Error al realizar la búsqueda. Por favor intente nuevamente.</td></tr>');
-      scrollToResults();
-    } finally {
-      setIsSearching(false);
-    }
+    ejecutarBusqueda(
+      { type: 'service', params: baseParams, currentPage: pagina },
+      () => searchByService({ ...baseParams, pagina })
+    );
   };
 
   const handlePageChange = (pagina: number) => {
@@ -208,17 +207,20 @@ export default function Relatorio() {
   };
 
   const handleRowClick = async (id: string) => {
+    const turno = ++turnoDetalle.current;
     setIsModalOpen(true);
     setIsModalLoading(true);
     setModalHtml('');
     try {
       const html = await getLocalidadeDetalhe(id);
-      setModalHtml(html);
+      if (turno === turnoDetalle.current) setModalHtml(html);
     } catch (error) {
       console.error("Error fetching details:", error);
-      setModalHtml('<p class="text-red-500 text-center py-6">Error al cargar los detalles de la localidad.</p>');
+      if (turno === turnoDetalle.current) {
+        setModalHtml('<p class="text-red-500 text-center py-6">No se pudieron cargar los detalles. Cierre esta ventana e intente nuevamente.</p>');
+      }
     } finally {
-      setIsModalLoading(false);
+      if (turno === turnoDetalle.current) setIsModalLoading(false);
     }
   };
 
@@ -287,9 +289,10 @@ export default function Relatorio() {
                   <select 
                     value={selectedPais} 
                     onChange={(e) => setSelectedPais(e.target.value)}
+                    disabled={isLoadingInitial}
                     className="w-full border border-white rounded-md p-2.5 md:p-1.5 text-base md:text-[13px] bg-white focus:outline-none focus:ring-2 focus:ring-ccb-blue shadow-sm"
                   >
-                    <option value="">Seleccione</option>
+                    <option value="">{isLoadingInitial ? 'Cargando…' : 'Seleccione'}</option>
                     {paises.map(p => <option key={p.Value} value={p.Value}>{p.Text}</option>)}
                   </select>
                 </div>
@@ -299,12 +302,17 @@ export default function Relatorio() {
                   <select 
                     value={selectedEstado} 
                     onChange={(e) => setSelectedEstado(e.target.value)}
-                    disabled={!selectedPais}
+                    disabled={!selectedPais || cargaEstados === 'cargando'}
                     className="w-full border border-white rounded-md p-2.5 md:p-1.5 text-base md:text-[13px] bg-white focus:outline-none focus:ring-2 focus:ring-ccb-blue shadow-sm disabled:opacity-60"
                   >
-                    <option value="">Seleccione</option>
+                    <option value="">{cargaEstados === 'cargando' ? 'Cargando…' : 'Seleccione'}</option>
                     {estados.map(e => <option key={e.Value} value={e.Value}>{e.Text}</option>)}
                   </select>
+                  {cargaEstados === 'error' && (
+                    <button type="button" onClick={() => setIntentoEstados(n => n + 1)} className="text-left text-xs font-semibold text-red-700 underline py-1 cursor-pointer">
+                      No se pudieron cargar. Reintentar
+                    </button>
+                  )}
                 </div>
                 
                 <div className="flex flex-col space-y-1">
@@ -312,12 +320,17 @@ export default function Relatorio() {
                   <select 
                     value={selectedCiudad} 
                     onChange={(e) => setSelectedCiudad(e.target.value)}
-                    disabled={!selectedEstado}
+                    disabled={!selectedEstado || cargaCiudades === 'cargando'}
                     className="w-full border border-white rounded-md p-2.5 md:p-1.5 text-base md:text-[13px] bg-white focus:outline-none focus:ring-2 focus:ring-ccb-blue shadow-sm disabled:opacity-60"
                   >
-                    <option value="">Seleccione</option>
+                    <option value="">{cargaCiudades === 'cargando' ? 'Cargando…' : 'Seleccione'}</option>
                     {ciudades.map(c => <option key={c.Value} value={c.Value}>{c.Text}</option>)}
                   </select>
+                  {cargaCiudades === 'error' && (
+                    <button type="button" onClick={() => setIntentoCiudades(n => n + 1)} className="text-left text-xs font-semibold text-red-700 underline py-1 cursor-pointer">
+                      No se pudieron cargar. Reintentar
+                    </button>
+                  )}
                 </div>
               </div>
             </div>
@@ -459,6 +472,20 @@ export default function Relatorio() {
       
       {/* Anchor for pagination & results scrolling */}
       <div id="relatorio-results-anchor" className="scroll-mt-4 pt-2" />
+
+      {reintentarBusqueda && !isSearching && (
+        <div role="alert" className="mt-8 p-4 bg-red-50 border border-red-200 text-red-700 rounded-md flex flex-col sm:flex-row items-center justify-between gap-3 text-sm">
+          <span>No se pudo completar la búsqueda. El servicio puede estar tardando.</span>
+          <button
+            type="button"
+            onClick={reintentarBusqueda}
+            className="flex items-center gap-1.5 px-4 py-2 bg-red-600 text-white rounded hover:bg-red-700 transition-colors cursor-pointer text-xs font-semibold shrink-0"
+          >
+            <RefreshCw size={14} />
+            Reintentar
+          </button>
+        </div>
+      )}
 
       {/* Results Component */}
       <RelatorioResults 

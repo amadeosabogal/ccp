@@ -167,7 +167,7 @@ export default function SuperAdminDashboard({ onLogout }: SuperAdminDashboardPro
   ];
 
   return (
-    <div className="flex h-screen overflow-hidden bg-gray-50 font-sans">
+    <div className="flex h-dvh overflow-hidden bg-gray-50 font-sans">
       
       {/* Overlay móvil para sidebar */}
       {isSidebarOpen && (
@@ -178,7 +178,7 @@ export default function SuperAdminDashboard({ onLogout }: SuperAdminDashboardPro
       )}
 
       {/* Sidebar */}
-      <div className={`fixed inset-y-0 left-0 z-50 flex flex-col w-64 bg-white border-r border-gray-200 min-h-screen transform transition-transform duration-300 ease-in-out md:relative md:translate-x-0 ${
+      <div className={`fixed top-0 left-0 z-50 flex flex-col w-64 h-dvh md:h-auto bg-white border-r border-gray-200 transform transition-transform duration-300 ease-in-out md:relative md:translate-x-0 ${
           isSidebarOpen ? 'translate-x-0' : '-translate-x-full'
         }`}>
         <div className="flex items-center justify-between h-24 border-b border-gray-200 px-6">
@@ -291,7 +291,7 @@ export default function SuperAdminDashboard({ onLogout }: SuperAdminDashboardPro
               {/* Modal de creación */}
               {showForm && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
-                  <div className="bg-white border border-gray-200 shadow-xl w-full max-w-md">
+                  <div className="bg-white border border-gray-200 shadow-xl w-full max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto">
                     <div className="flex justify-between items-center p-4 border-b border-gray-200">
                       <h3 className="text-lg font-bold text-gray-900 uppercase tracking-wider">Crear Usuario</h3>
                       <button onClick={() => setShowForm(false)} className="text-gray-400 hover:text-gray-700">
@@ -361,7 +361,7 @@ export default function SuperAdminDashboard({ onLogout }: SuperAdminDashboardPro
               {/* Modal de Cambio de Contraseña */}
               {showPasswordModal && selectedUser && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
-                  <div className="bg-white border border-gray-200 shadow-xl w-full max-w-md">
+                  <div className="bg-white border border-gray-200 shadow-xl w-full max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto">
                     <div className="flex justify-between items-center p-4 border-b border-gray-200">
                       <h3 className="text-lg font-bold text-gray-900 uppercase tracking-wider">Cambiar Contraseña</h3>
                       <button onClick={() => setShowPasswordModal(false)} className="text-gray-400 hover:text-gray-700">

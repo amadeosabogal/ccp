@@ -51,7 +51,7 @@ export default function RelatorioLayout() {
   };
 
   if (loading) {
-    return <div className="flex h-screen items-center justify-center bg-gray-50">Cargando...</div>;
+    return <div className="flex h-dvh items-center justify-center bg-gray-50">Cargando...</div>;
   }
 
   if (!isAuthenticated) {
@@ -59,7 +59,7 @@ export default function RelatorioLayout() {
   }
 
   return (
-    <div className="flex h-screen overflow-hidden bg-gray-50 font-sans">
+    <div className="flex h-dvh overflow-hidden bg-gray-50 font-sans">
       <RelatorioSidebar 
         onLogout={handleLogout} 
         isOpen={isSidebarOpen} 

@@ -76,19 +76,20 @@ export default function InstallServiciosPrompt() {
 
   return (
     <>
-      {/* Botón flotante circular abajo a la derecha */}
-      <aside aria-label="Instalar Servicios" className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-40">
+      {/* En celulares va al final de la página para no tapar botones; en pantallas grandes flota abajo a la derecha */}
+      <aside aria-label="Instalar Servicios" className="flex justify-center mt-4 md:mt-0 md:fixed md:bottom-6 md:right-6 md:z-40">
         <button
           type="button"
           onClick={handleInstallClick}
-          className="group relative flex items-center justify-center w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-ccb-blue hover:bg-ccb-dark text-white shadow-xl hover:shadow-2xl transition-all duration-300 hover:scale-105 active:scale-95 cursor-pointer focus:outline-none focus:ring-4 focus:ring-ccb-blue/30"
+          className="group relative flex items-center justify-center gap-2 h-12 px-6 md:px-0 md:w-14 md:h-14 rounded-full bg-ccb-blue hover:bg-ccb-dark text-white shadow-xl hover:shadow-2xl transition-all duration-300 hover:scale-105 active:scale-95 cursor-pointer focus:outline-none focus:ring-4 focus:ring-ccb-blue/30"
           title={t('home.instalar_servicios') || 'Instalar Servicios'}
           aria-label={t('home.instalar_servicios') || 'Instalar Servicios'}
         >
           <Download className="w-6 h-6 transition-transform group-hover:-translate-y-0.5" />
+          <span className="md:hidden text-sm font-bold">{t('home.instalar_servicios') || 'Instalar Servicios'}</span>
           
           {/* Tooltip flotante al hacer hover */}
-          <span className="pointer-events-none absolute right-full mr-3 top-1/2 -translate-y-1/2 px-3 py-1.5 bg-gray-900/90 backdrop-blur-xs text-white text-xs font-semibold rounded-md shadow-lg whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity duration-200">
+          <span className="hidden md:block pointer-events-none absolute right-full mr-3 top-1/2 -translate-y-1/2 px-3 py-1.5 bg-gray-900/90 backdrop-blur-xs text-white text-xs font-semibold rounded-md shadow-lg whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity duration-200">
             {t('home.instalar_servicios') || 'Instalar Servicios'}
           </span>
         </button>
@@ -97,7 +98,7 @@ export default function InstallServiciosPrompt() {
       {/* Instructional modal for browsers without direct beforeinstallprompt */}
       {showInstructions && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4 animate-in fade-in duration-200">
-          <div className="bg-white rounded-lg shadow-xl max-w-md w-full p-6 relative border border-gray-200">
+          <div className="bg-white rounded-lg shadow-xl max-w-md w-full max-h-[calc(100dvh-2rem)] overflow-y-auto p-6 relative border border-gray-200">
             <button
               type="button"
               onClick={() => setShowInstructions(false)}

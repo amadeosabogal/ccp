@@ -1,71 +1,47 @@
 import type { CCBDropdownResponse, SearchServiceParams } from '../types/ccb';
 
-let csrfToken: string | null = null;
+// Si el servidor no responde en este tiempo se corta la espera y se ofrece reintentar.
+const TIEMPO_LIMITE_MS = 30_000;
 
 /**
- * Inicia la sesión obteniendo la página principal y extrayendo el token CSRF.
+ * Función genérica para hacer peticiones POST a la API de CCB.
+ * La sesión con Brasil la maneja el servidor: el navegador no necesita pedir ningún token.
  */
-export async function initCCBSession(forceRefresh = false): Promise<void> {
-  if (csrfToken && !forceRefresh) return;
-
-  try {
-    const response = await fetch('/api/ccb/relatorio');
-    if (!response.ok) {
-      throw new Error(`Error al conectar con /api/ccb/relatorio: ${response.statusText}`);
-    }
-    const htmlText = await response.text();
-
-    const matchToken = htmlText.match(/name="__RequestVerificationToken" type="hidden" value="([^"]+)"/);
-    if (!matchToken) {
-      throw new Error("No se pudo encontrar el AntiForgeryToken en el HTML.");
-    }
-    
-    csrfToken = matchToken[1];
-  } catch (error) {
-    csrfToken = null;
-    console.error("Error al iniciar sesión en CCB:", error);
-    throw error;
-  }
-}
-
-/**
- * Función genérica para hacer peticiones POST a la API de CCB
- */
-async function apiPost<T>(endpoint: string, bodyData: URLSearchParams | null = null): Promise<T> {
-  if (!csrfToken) {
-    await initCCBSession();
-  }
+async function apiPost(endpoint: string, bodyData: URLSearchParams | null = null): Promise<string> {
+  // AbortController en vez de AbortSignal.timeout: funciona también en teléfonos antiguos.
+  const control = new AbortController();
+  const reloj = setTimeout(() => control.abort(), TIEMPO_LIMITE_MS);
 
   try {
     const response = await fetch(`/api/ccb/service/${endpoint}`, {
       method: 'POST',
       headers: {
-        'AntiForgeryToken': csrfToken!,
         'X-Requested-With': 'XMLHttpRequest',
         'Content-Type': 'application/x-www-form-urlencoded'
       },
-      body: bodyData ? bodyData.toString() : null
+      body: bodyData ? bodyData.toString() : null,
+      signal: control.signal
     });
 
     if (!response.ok) {
-      // Invalidate token so it can refresh next time
-      csrfToken = null;
-      throw new Error(`Error en la petición a ${endpoint}: ${response.statusText}`);
+      throw new Error(`Error en la petición a ${endpoint}: ${response.status}`);
     }
 
-    return response as any;
-  } catch (error) {
-    csrfToken = null;
-    throw error;
+    return await response.text();
+  } finally {
+    clearTimeout(reloj);
   }
+}
+
+async function apiLista(endpoint: string, params: URLSearchParams | null = null): Promise<CCBDropdownResponse> {
+  return JSON.parse(await apiPost(endpoint, params));
 }
 
 /**
  * Obtener Países
  */
 export async function getPaises(): Promise<CCBDropdownResponse> {
-  const res = await apiPost<Response>('pais-relatorio');
-  return res.json();
+  return apiLista('pais-relatorio');
 }
 
 /**
@@ -74,8 +50,7 @@ export async function getPaises(): Promise<CCBDropdownResponse> {
 export async function getEstados(codigoPais: string): Promise<CCBDropdownResponse> {
   const params = new URLSearchParams();
   params.append('codigoPais', codigoPais);
-  const res = await apiPost<Response>('estado-relatorio', params);
-  return res.json();
+  return apiLista('estado-relatorio', params);
 }
 
 /**
@@ -84,8 +59,7 @@ export async function getEstados(codigoPais: string): Promise<CCBDropdownRespons
 export async function getCidades(codigoEstado: string): Promise<CCBDropdownResponse> {
   const params = new URLSearchParams();
   params.append('codigoEstado', codigoEstado);
-  const res = await apiPost<Response>('cidade-relatorio', params);
-  return res.json();
+  return apiLista('cidade-relatorio', params);
 }
 
 /**
@@ -96,8 +70,7 @@ export async function searchByName(search: string, pagina: number = 1): Promise<
   const params = new URLSearchParams();
   params.append('search', search);
   params.append('pagina', pagina.toString());
-  const res = await apiPost<Response>('localidade-relatorio', params);
-  return res.text();
+  return apiPost('localidade-relatorio', params);
 }
 
 /**
@@ -114,8 +87,7 @@ export async function searchByService(searchParams: SearchServiceParams): Promis
   if (searchParams.periodo.length > 0) params.append('periodo', searchParams.periodo.join(','));
   params.append('pagina', searchParams.pagina.toString());
 
-  const res = await apiPost<Response>('servico-relatorio', params);
-  return res.text();
+  return apiPost('servico-relatorio', params);
 }
 
 /**
@@ -125,6 +97,5 @@ export async function searchByService(searchParams: SearchServiceParams): Promis
 export async function getLocalidadeDetalhe(codigo: string): Promise<string> {
   const params = new URLSearchParams();
   params.append('codigo', codigo);
-  const res = await apiPost<Response>('localidade-detalhe', params);
-  return res.text();
+  return apiPost('localidade-detalhe', params);
 }

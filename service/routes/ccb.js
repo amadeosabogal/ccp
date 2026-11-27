@@ -7,70 +7,54 @@ const CACHE_TTL = 24 * 60 * 60 * 1000; // 24 horas
 
 const USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
 
-let activeSession = {
-  cookies: {},
-  token: null,
-  html: null,
-  timestamp: 0
-};
+const BASE = 'https://congregacaocristanobrasil.org.br';
+const TIEMPO_LIMITE = 12 * 1000;         // máximo de espera por cada petición a Brasil
+const DURACION_SESION = 30 * 60 * 1000;
+const RENOVAR_CADA = 25 * 60 * 1000;     // se renueva antes de vencer para que nadie espere
 
-function getCookieString() {
-  return Object.entries(activeSession.cookies).map(([k, v]) => `${k}=${v}`).join('; ');
+let sesion = null;   // sesión vigente: { cookies, token, html, creada }
+let enCurso = null;  // promesa de la sesión que se está creando
+
+const pedirABrasil = (url, opciones) =>
+  fetch(url, { ...opciones, redirect: 'manual', signal: AbortSignal.timeout(TIEMPO_LIMITE) });
+
+function getCookieString(cookies) {
+  return Object.entries(cookies).map(([k, v]) => `${k}=${v}`).join('; ');
 }
 
-function updateCookies(setCookieHeaders) {
-  if (!setCookieHeaders) return;
-  const list = Array.isArray(setCookieHeaders) ? setCookieHeaders : [setCookieHeaders];
+function updateCookies(cookies, headers) {
+  const list = headers.getSetCookie ? headers.getSetCookie() : [];
   for (const str of list) {
     const parts = str.split(';')[0].split('=');
     if (parts.length >= 2) {
-      activeSession.cookies[parts[0].trim()] = parts.slice(1).join('=');
+      cookies[parts[0].trim()] = parts.slice(1).join('=');
     }
   }
 }
 
 /**
- * Asegura que exista una sesión activa con Brasil y extrae el AntiForgeryToken.
+ * Crea una sesión nueva con Brasil y extrae el AntiForgeryToken.
+ * Cada sesión tiene sus propias cookies: así una renovación no altera la que está en uso.
  */
-async function ensureCCBSession(forceRefresh = false) {
-  const isExpired = !activeSession.token || (Date.now() - activeSession.timestamp > 30 * 60 * 1000);
-  if (!forceRefresh && !isExpired) {
-    return activeSession;
-  }
-
+async function crearSesion() {
   console.log('[CCB] Inicializando nueva sesión con CCB Brasil...');
-  activeSession.cookies = {};
-  activeSession.token = null;
+  const cookies = {};
+  const accept = 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8';
 
   // Paso 1: Petición GET inicial a /relatorio (obtiene ASP.NET_SessionId)
-  const res1 = await fetch('https://congregacaocristanobrasil.org.br/relatorio', {
-    headers: { 
-      'User-Agent': USER_AGENT,
-      'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8'
-    },
-    redirect: 'manual'
+  const res1 = await pedirABrasil(`${BASE}/relatorio`, {
+    headers: { 'User-Agent': USER_AGENT, 'Accept': accept }
   });
-
-  if (res1.headers.getSetCookie) {
-    updateCookies(res1.headers.getSetCookie());
-  }
+  updateCookies(cookies, res1.headers);
 
   const loc = res1.headers.get('location') || '/relatorio';
-  const targetUrl = loc.startsWith('http') ? loc : `https://congregacaocristanobrasil.org.br${loc}`;
+  const targetUrl = loc.startsWith('http') ? loc : `${BASE}${loc}`;
 
   // Paso 2: Seguir redirección con cookies (obtiene cookie __RequestVerificationToken y el HTML con el token)
-  const res2 = await fetch(targetUrl, {
-    headers: {
-      'User-Agent': USER_AGENT,
-      'Cookie': getCookieString(),
-      'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8'
-    },
-    redirect: 'manual'
+  const res2 = await pedirABrasil(targetUrl, {
+    headers: { 'User-Agent': USER_AGENT, 'Cookie': getCookieString(cookies), 'Accept': accept }
   });
-
-  if (res2.headers.getSetCookie) {
-    updateCookies(res2.headers.getSetCookie());
-  }
+  updateCookies(cookies, res2.headers);
 
   const html = await res2.text();
   const match = html.match(/name="__RequestVerificationToken" type="hidden" value="([^"]+)"/);
@@ -78,60 +62,74 @@ async function ensureCCBSession(forceRefresh = false) {
     throw new Error('No se pudo extraer __RequestVerificationToken de la respuesta de Brasil');
   }
 
-  activeSession.token = match[1];
-  activeSession.html = html;
-  activeSession.timestamp = Date.now();
   console.log('[CCB] Sesión inicializada con éxito.');
-  return activeSession;
+  return { cookies, token: match[1], html, creada: Date.now() };
 }
+
+// Solo se crea una sesión a la vez: quien llegue mientras tanto espera esa misma.
+function renovarSesion() {
+  if (!enCurso) {
+    enCurso = crearSesion()
+      .then((nueva) => (sesion = nueva))
+      .finally(() => { enCurso = null; });
+  }
+  return enCurso;
+}
+
+async function obtenerSesion() {
+  if (sesion && Date.now() - sesion.creada < DURACION_SESION) return sesion;
+  return renovarSesion();
+}
+
+// La sesión se prepara al arrancar el servidor y se mantiene al día.
+function prepararSesion() {
+  renovarSesion().catch((error) => console.error('[CCB] No se pudo preparar la sesión:', error.message));
+}
+prepararSesion();
+setInterval(prepararSesion, RENOVAR_CADA).unref();
 
 /**
  * Helper para hacer peticiones POST a los servicios de Brasil con reintento automático
  */
-async function makeCCBRequest(endpoint, bodyData, retryCount = 0) {
-  await ensureCCBSession();
+async function makeCCBRequest(endpoint, bodyData, esReintento = false) {
+  const usada = await obtenerSesion();
 
-  const url = `https://congregacaocristanobrasil.org.br/service/${endpoint}`;
-  const headers = {
-    'User-Agent': USER_AGENT,
-    'Referer': 'https://congregacaocristanobrasil.org.br/relatorio',
-    'Origin': 'https://congregacaocristanobrasil.org.br',
-    'AntiForgeryToken': activeSession.token,
-    'X-Requested-With': 'XMLHttpRequest',
-    'Content-Type': 'application/x-www-form-urlencoded',
-    'Cookie': getCookieString()
-  };
-
-  const res = await fetch(url, {
+  const res = await pedirABrasil(`${BASE}/service/${endpoint}`, {
     method: 'POST',
-    headers: headers,
-    body: bodyData ? new URLSearchParams(bodyData).toString() : undefined,
-    redirect: 'manual'
+    headers: {
+      'User-Agent': USER_AGENT,
+      'Referer': `${BASE}/relatorio`,
+      'Origin': BASE,
+      'AntiForgeryToken': usada.token,
+      'X-Requested-With': 'XMLHttpRequest',
+      'Content-Type': 'application/x-www-form-urlencoded',
+      'Cookie': getCookieString(usada.cookies)
+    },
+    body: bodyData ? new URLSearchParams(bodyData).toString() : undefined
   });
 
   // Si Brasil responde con redirección (error-page por expiración de sesión), renovar y reintentar una vez
-  if (res.status >= 300 && res.status < 400 && retryCount === 0) {
+  if (res.status >= 300 && res.status < 400 && !esReintento) {
     console.warn(`[CCB] Redirección detectada en ${endpoint}. Renovando sesión y reintentando...`);
-    await ensureCCBSession(true);
-    return makeCCBRequest(endpoint, bodyData, retryCount + 1);
+    // Si otra petición ya la renovó, se aprovecha esa en lugar de crear otra.
+    if (sesion === usada) sesion = null;
+    return makeCCBRequest(endpoint, bodyData, true);
   }
 
-  if (res.headers.getSetCookie) {
-    updateCookies(res.headers.getSetCookie());
-  }
-
+  updateCookies(usada.cookies, res.headers);
   return res;
 }
 
-// Ruta para obtener la página principal / token inicial
+// Página principal con el token. La web actual ya no la pide; se mantiene para
+// las pestañas que sigan abiertas con la versión anterior.
 router.get('/relatorio', async (req, res) => {
   try {
-    const session = await ensureCCBSession();
+    const { html } = await obtenerSesion();
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
-    return res.status(200).send(session.html);
+    return res.status(200).send(html);
   } catch (error) {
     console.error('[CCB] Error al obtener /relatorio:', error);
-    res.status(500).json({ error: 'Error al conectar con el servicio de Relatorio' });
+    res.status(502).json({ error: 'Error al conectar con el servicio de Relatorio' });
   }
 });
 
@@ -164,11 +162,17 @@ router.post('/service/:endpoint', async (req, res) => {
       }
       return res.status(response.status).send(data);
     } else {
-      return res.status(response.status).send(data);
+      // Una redirección aquí significa que Brasil rechazó la consulta incluso con sesión nueva.
+      return res.status(response.status < 400 ? 502 : response.status).send(data);
     }
   } catch (error) {
     console.error(`[CCB] Error en servicio ${endpoint}:`, error);
-    res.status(500).json({ error: 'Error interno al consultar Relatorio' });
+    const demoro = error.name === 'TimeoutError';
+    res.status(demoro ? 504 : 502).json({
+      error: demoro
+        ? 'El servicio de Brasil está tardando demasiado. Intente nuevamente.'
+        : 'Error al consultar Relatorio'
+    });
   }
 });
 

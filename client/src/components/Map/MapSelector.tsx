@@ -400,6 +400,8 @@ function MapMarkerAndSearch({ isReadOnly, showHermanos }: { isReadOnly: boolean;
   const [selectedHermanoId, setSelectedHermanoId] = useState<number | null>(null);
   const [filtro, setFiltro] = useState<FiltroMapa>('todos');
   const [zoom, setZoom] = useState(6);
+  // Solo en celulares y en el mapa de administración: la leyenda empieza plegada.
+  const [legendOpen, setLegendOpen] = useState(false);
   const [servicios, setServicios] = useState<any[]>([]);
   const [markerSearchQuery, setMarkerSearchQuery] = useState('');
   const [showSearchResults, setShowSearchResults] = useState(false);
@@ -624,7 +626,7 @@ function MapMarkerAndSearch({ isReadOnly, showHermanos }: { isReadOnly: boolean;
   return (
     <>
       {!isReadOnly && (
-        <div className="absolute top-4 left-1/2 -translate-x-1/2 w-11/12 max-w-md z-10">
+        <div className="absolute top-4 left-3 right-16 sm:left-1/2 sm:right-auto sm:-translate-x-1/2 sm:w-11/12 sm:max-w-md z-10">
           <input
             ref={inputRef}
             type="text"
@@ -646,7 +648,7 @@ function MapMarkerAndSearch({ isReadOnly, showHermanos }: { isReadOnly: boolean;
               setShowSearchResults(true);
             }}
             onFocus={() => setShowSearchResults(true)}
-            className="w-full bg-white px-4 sm:px-5 py-2.5 sm:py-3 rounded-full shadow-lg border border-gray-100 outline-none focus:ring-2 focus:ring-ccb-blue text-xs sm:text-sm font-medium text-ccb-dark"
+            className="w-full bg-white pl-4 sm:pl-5 pr-11 py-2.5 sm:py-3 rounded-full shadow-lg border border-gray-100 outline-none focus:ring-2 focus:ring-ccb-blue text-xs sm:text-sm font-medium text-ccb-dark"
           />
           {/* Icono de Lupa */}
           <div className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none">
@@ -691,50 +693,67 @@ function MapMarkerAndSearch({ isReadOnly, showHermanos }: { isReadOnly: boolean;
       </div>
 
       {(leyendas.length > 0 || (showHermanos && hermanos.length > 0)) && (
-        <div className="absolute bottom-4 left-4 sm:bottom-6 sm:left-6 bg-white/95 backdrop-blur-md p-2.5 sm:p-4 rounded shadow-lg border border-ccb-border z-10 max-h-[30vh] sm:max-h-[40vh] overflow-y-auto max-w-[200px] sm:max-w-none text-xs sm:text-sm">
-          {showHermanos && hermanos.length > 0 && (
-            <div className="mb-2 sm:mb-3 pb-2 sm:pb-3 border-b border-ccb-border">
-              <h4 className="text-xs sm:text-sm font-bold text-ccb-dark mb-1.5 sm:mb-2">Mostrar</h4>
-              <div className="flex flex-col gap-1" role="radiogroup" aria-label="Filtrar puntos del mapa">
-                {([
-                  ['todos', 'Todos'],
-                  ['casas', 'Solo casas de oración'],
-                  ['hermanos', 'Solo hermanos'],
-                ] as Array<[FiltroMapa, string]>).map(([value, label]) => (
-                  <button
-                    key={value}
-                    type="button"
-                    role="radio"
-                    aria-checked={filtro === value}
-                    onClick={() => {
-                      setFiltro(value);
-                      setSelectedSavedMarker(null);
-                      setSelectedHermanoId(null);
-                    }}
-                    className={`text-left px-2 py-1 rounded text-xs sm:text-sm font-medium transition-colors ${
-                      filtro === value ? 'bg-ccb-blue text-white' : 'text-ccb-dark hover:bg-gray-100'
-                    }`}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            </div>
+        <div className={`absolute left-4 sm:bottom-6 sm:left-6 bg-white/95 backdrop-blur-md p-2.5 sm:p-4 rounded shadow-lg border border-ccb-border overflow-y-auto max-w-[200px] sm:max-w-none text-xs sm:text-sm ${
+          isReadOnly
+            ? 'bottom-4 z-10 max-h-[30vh] sm:max-h-[40vh]'
+            : 'bottom-7 z-20 md:z-10 max-h-[calc(100%-3.5rem)] md:max-h-[40vh]'
+        }`}>
+          {!isReadOnly && (
+            <button
+              type="button"
+              onClick={() => setLegendOpen(!legendOpen)}
+              aria-expanded={legendOpen}
+              className="md:hidden block w-full text-left px-1 py-1 text-xs font-bold text-ccb-dark"
+            >
+              {legendOpen ? 'Cerrar ✕' : 'Filtros y leyenda'}
+            </button>
           )}
-          <h4 className="text-xs sm:text-sm font-bold text-ccb-dark mb-2 sm:mb-3 border-b border-ccb-border pb-1.5 sm:pb-2">Leyenda</h4>
-          <div className="flex flex-col gap-2 sm:gap-3">
-            {showCasas && leyendas.map((item) => (
-              <div key={item.id} className="flex items-center gap-2 sm:gap-3">
-                <div className="w-3.5 h-3.5 sm:w-4 sm:h-4 rounded-full shadow-sm border border-black/10 shrink-0" style={{ backgroundColor: item.color }}></div>
-                <span className="text-xs sm:text-sm font-medium text-ccb-dark truncate">{item.name}</span>
-              </div>
-            ))}
-            {showHermanosLayer && (
-              <div className="flex items-center gap-2 sm:gap-3">
-                <div className="w-3.5 h-3.5 sm:w-4 sm:h-4 shadow-sm border-2 border-white ring-1 ring-black/10 shrink-0" style={{ backgroundColor: HERMANO_COLOR, borderRadius: '50% 50% 50% 0', transform: 'rotate(-45deg)' }}></div>
-                <span className="text-xs sm:text-sm font-medium text-ccb-dark truncate">Hermanos</span>
+          <div className={isReadOnly ? '' : legendOpen ? 'mt-2 md:mt-0' : 'hidden md:block'}>
+            {showHermanos && hermanos.length > 0 && (
+              <div className="mb-2 sm:mb-3 pb-2 sm:pb-3 border-b border-ccb-border">
+                <h4 className="text-xs sm:text-sm font-bold text-ccb-dark mb-1.5 sm:mb-2">Mostrar</h4>
+                <div className="flex flex-col gap-1" role="radiogroup" aria-label="Filtrar puntos del mapa">
+                  {([
+                    ['todos', 'Todos'],
+                    ['casas', 'Solo casas de oración'],
+                    ['hermanos', 'Solo hermanos'],
+                  ] as Array<[FiltroMapa, string]>).map(([value, label]) => (
+                    <button
+                      key={value}
+                      type="button"
+                      role="radio"
+                      aria-checked={filtro === value}
+                      onClick={() => {
+                        setFiltro(value);
+                        setSelectedSavedMarker(null);
+                        setSelectedHermanoId(null);
+                        setLegendOpen(false);
+                      }}
+                      className={`text-left px-2 py-1 rounded text-xs sm:text-sm font-medium transition-colors ${
+                        filtro === value ? 'bg-ccb-blue text-white' : 'text-ccb-dark hover:bg-gray-100'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
               </div>
             )}
+            <h4 className="text-xs sm:text-sm font-bold text-ccb-dark mb-2 sm:mb-3 border-b border-ccb-border pb-1.5 sm:pb-2">Leyenda</h4>
+            <div className="flex flex-col gap-2 sm:gap-3">
+              {showCasas && leyendas.map((item) => (
+                <div key={item.id} className="flex items-center gap-2 sm:gap-3">
+                  <div className="w-3.5 h-3.5 sm:w-4 sm:h-4 rounded-full shadow-sm border border-black/10 shrink-0" style={{ backgroundColor: item.color }}></div>
+                  <span className="text-xs sm:text-sm font-medium text-ccb-dark truncate">{item.name}</span>
+                </div>
+              ))}
+              {showHermanosLayer && (
+                <div className="flex items-center gap-2 sm:gap-3">
+                  <div className="w-3.5 h-3.5 sm:w-4 sm:h-4 shadow-sm border-2 border-white ring-1 ring-black/10 shrink-0" style={{ backgroundColor: HERMANO_COLOR, borderRadius: '50% 50% 50% 0', transform: 'rotate(-45deg)' }}></div>
+                  <span className="text-xs sm:text-sm font-medium text-ccb-dark truncate">Hermanos</span>
+                </div>
+              )}
+            </div>
           </div>
         </div>
       )}
